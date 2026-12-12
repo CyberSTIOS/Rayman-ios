@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
 
     steps:
       - uses: actions/checkout@v4
@@ -28,11 +28,7 @@ jobs:
           mv TempAssets.xcassets Assets.xcassets
 
       - name: Install XcodeGen
-        run: |
-          curl -L https://github.com -o xcodegen.zip
-          unzip -q xcodegen.zip
-          sudo mv xcodegen/bin/xcodegen /usr/local/bin/xcodegen
-          rm -rf xcodegen xcodegen.zip
+        uses: nightstory/setup-xcodegen@v1
 
       - name: Generate Xcode Project
         run: xcodegen generate
