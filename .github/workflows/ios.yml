@@ -3,13 +3,15 @@ name: Swift iOS Build
 on:
   push:
     branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-14
 
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +28,11 @@ jobs:
           mv TempAssets.xcassets Assets.xcassets
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          curl -L https://github.com -o xcodegen.zip
+          unzip -q xcodegen.zip
+          sudo mv xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+          rm -rf xcodegen xcodegen.zip
 
       - name: Generate Xcode Project
         run: xcodegen generate
