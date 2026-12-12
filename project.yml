@@ -17,15 +17,27 @@ targets:
           - ".github/**"
           - "project.yml"
           - "build/**"
+          - "*.png"
     settings:
       base:
-        INFOPLIST_FILE: Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.cyberstios.rayman
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_UIStatusBarHidden: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
         CURRENT_PROJECT_VERSION: "1"
         MARKETING_VERSION: "1.0"
         CODE_SIGN_IDENTITY: ""
         CODE_SIGN_REQUIRED: NO
         CODE_SIGNING_ALLOWED: NO
+    info:
+      path: Info.plist
+      properties:
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default Configuration
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
