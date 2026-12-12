@@ -13,16 +13,19 @@ targets:
         excludes:
           - "README.md"
           - ".gitignore"
+          - ".git/**"
           - ".github/**"
           - "project.yml"
+          - "build/**"
     settings:
       base:
         INFOPLIST_FILE: Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.cyberstios.rayman
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
         CURRENT_PROJECT_VERSION: "1"
         MARKETING_VERSION: "1.0"
         CODE_SIGN_IDENTITY: ""
-        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_REQUIRED: NO
         CODE_SIGNING_ALLOWED: NO
