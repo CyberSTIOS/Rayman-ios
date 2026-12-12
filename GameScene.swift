@@ -34,9 +34,12 @@ final class GameScene: SKScene {
     private var oneWay: [CGRect] = []
     private var lums: [SKSpriteNode] = []
     private var enemies: [Enemy] = []
-    private let levelW: CGFloat = 4500
+    private let level: LevelDef
+    private var levelW: CGFloat { level.width }
+    private var finished = false
+    var onComplete: ((Int, Int, Int) -> Void)?
     private let gTop: CGFloat = 84
-    private let groundSegs: [ClosedRange<CGFloat>] = [-300...950, 1090...2050, 2200...3050, 3150...4800]
+    private var groundSegs: [ClosedRange<CGFloat>] { level.ground }
 
     // Player
     private var pos = CGPoint(x: 120, y: 120)
@@ -69,11 +72,17 @@ final class GameScene: SKScene {
     private var score = 0, collected = 0, kills = 0
     private var lastT: TimeInterval = 0
 
+    init(level: LevelDef) {
+        self.level = level
+        super.init(size: CGSize(width: 844, height: 390))
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
     // MARK: Setup
 
     override func didMove(to view: SKView) {
         guard world.parent == nil else { return }
-        backgroundColor = SKColor(red: 0.47, green: 0.78, blue: 0.93, alpha: 1)
+        backgroundColor = level.skyColor
         buildBackground()
         addChild(world)
         buildLevel()
@@ -83,49 +92,93 @@ final class GameScene: SKScene {
         notifyHUD()
     }
 
-    private func hills(_ color: SKColor, base: CGFloat, amp: CGFloat, wave: CGFloat, width: CGFloat, z: CGFloat) -> SKShapeNode {
-        let p = CGMutablePath()
-        p.move(to: CGPoint(x: 0, y: -400))
-        var x: CGFloat = 0
-        while x <= width {
-            p.addLine(to: CGPoint(x: x, y: base + sin(x / wave) * amp + sin(x / (wave * 0.37)) * amp * 0.3))
-            x += 24
-        }
-        p.addLine(to: CGPoint(x: width, y: -400))
-        p.closeSubpath()
-        let n = SKShapeNode(path: p)
-        n.fillColor = color; n.strokeColor = .clear; n.zPosition = z
-        return n
-    }
-
     private func buildBackground() {
-        let h = size.height
-        let specs: [(SKColor, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat)] = [
-            (SKColor(red: 0.55, green: 0.76, blue: 0.80, alpha: 1), h * 0.50, 34, 140, 0.15, -30),
-            (SKColor(red: 0.36, green: 0.66, blue: 0.50, alpha: 1), h * 0.36, 26, 100, 0.3, -20),
-            (SKColor(red: 0.26, green: 0.58, blue: 0.30, alpha: 1), h * 0.24, 20, 70, 0.5, -10)
-        ]
-        for (c, base, amp, wave, f, z) in specs {
-            let n = hills(c, base: base, amp: amp, wave: wave, width: size.width + levelW * f + 300, z: z)
-            addChild(n); layers.append((n, f))
+        let w = size.width, h = size.height
+        let sky = SKSpriteNode(color: level.skyColor, size: size)
+        sky.anchorPoint = .zero; sky.zPosition = -100
+        if let t = Atlas.whole(level.sky) { sky.texture = t; sky.color = .white; sky.colorBlendFactor = 0 }
+        addChild(sky)
+
+        if let t = Atlas.whole(level.far) {
+            let far = SKNode(); far.zPosition = -60
+            let f: CGFloat = 0.25
+            let sh = h * level.farHeight
+            let sw = sh * t.size().width / max(1, t.size().height)
+            let total = w + levelW * f + 200
+            let step = level.farSparse ? sw + 420 : sw
+            var x: CGFloat = 0
+            while x < total {
+                let n = SKSpriteNode(texture: t)
+                n.size = CGSize(width: sw, height: sh); n.anchorPoint = .zero
+                n.position = CGPoint(x: x, y: level.farY * h)
+                far.addChild(n); x += step
+            }
+            addChild(far); layers.append((far, f))
         }
-        let clouds = SKNode(); clouds.zPosition = -40
-        for i in 0..<12 {
-            let c = SKShapeNode(ellipseOf: CGSize(width: 110 + CGFloat(i % 3) * 40, height: 34))
-            c.fillColor = SKColor.white.withAlphaComponent(0.8); c.strokeColor = .clear
-            c.position = CGPoint(x: CGFloat(i) * 420, y: h * 0.72 + CGFloat(i % 4) * 22)
-            clouds.addChild(c)
+
+        if level.decoMode == .clouds, let name = level.deco, let t = Atlas.whole(name) {
+            let c = SKNode(); c.zPosition = -40
+            let f: CGFloat = 0.12
+            let cw: CGFloat = 220, ch = cw * t.size().height / max(1, t.size().width)
+            var x: CGFloat = 0, i = 0
+            while x < w + levelW * f + 200 {
+                let n = SKSpriteNode(texture: t); n.size = CGSize(width: cw, height: ch); n.anchorPoint = .zero
+                n.alpha = 0.85; n.position = CGPoint(x: x, y: h * (0.5 + CGFloat(i % 3) * 0.1))
+                c.addChild(n); x += cw + 160 + CGFloat(i % 2) * 90; i += 1
+            }
+            addChild(c); layers.append((c, f))
         }
-        addChild(clouds); layers.append((clouds, 0.08))
     }
 
-    private func addBlock(_ r: CGRect, dirt: SKColor, top: SKColor, solid: Bool = true) {
+    private func addTop(to c: SKNode, width: CGFloat, y: CGFloat) {
+        let height: CGFloat = 34
+        if let tn = level.top, let ui = Atlas.uiImage(tn) {
+            let tw = height * ui.size.width / max(1, ui.size.height)
+            if let t = Atlas.tiled(tn, size: CGSize(width: width, height: height), tileW: tw) {
+                let n = SKSpriteNode(texture: t, size: CGSize(width: width, height: height))
+                n.anchorPoint = .zero; n.position = CGPoint(x: 0, y: y - height * 0.6); n.zPosition = 2
+                c.addChild(n); return
+            }
+        }
+        let g = SKSpriteNode(color: level.topColor, size: CGSize(width: width, height: 14))
+        g.anchorPoint = CGPoint(x: 0, y: 1); g.position = CGPoint(x: 0, y: y); g.zPosition = 2
+        c.addChild(g)
+    }
+
+    private func addBlock(_ r: CGRect, solid: Bool = true) {
         let c = SKNode(); c.position = r.origin; c.zPosition = 1
-        let d = SKSpriteNode(color: dirt, size: r.size); d.anchorPoint = .zero
-        let g = SKSpriteNode(color: top, size: CGSize(width: r.width, height: 14)); g.anchorPoint = CGPoint(x: 0, y: 1)
-        g.position = CGPoint(x: 0, y: r.height); g.zPosition = 1
-        c.addChild(d); c.addChild(g); world.addChild(c)
+        let base = SKSpriteNode(color: level.fillColor, size: r.size); base.anchorPoint = .zero
+        c.addChild(base)
+        if let f = level.fill {
+            let hh = min(r.height, 220)
+            if let t = Atlas.tiled(f, size: CGSize(width: r.width, height: hh), tileW: 128) {
+                let n = SKSpriteNode(texture: t, size: CGSize(width: r.width, height: hh))
+                n.anchorPoint = CGPoint(x: 0, y: 1); n.position = CGPoint(x: 0, y: r.height); n.zPosition = 1
+                c.addChild(n)
+            }
+        }
+        addTop(to: c, width: r.width, y: r.height)
+        world.addChild(c)
         if solid { solids.append(r) }
+    }
+
+    private func addPlatform(_ cx: CGFloat, _ top: CGFloat) {
+        let r = CGRect(x: cx - 70, y: top - 16, width: 140, height: 16)
+        let c = SKNode(); c.position = r.origin; c.zPosition = 1
+        if let tn = level.top, let t = Atlas.whole(tn) {
+            let n = SKSpriteNode(texture: t, size: CGSize(width: 156, height: 34))
+            n.position = CGPoint(x: 70, y: 6); c.addChild(n)
+        } else {
+            let b = SKSpriteNode(color: level.fillColor, size: r.size); b.anchorPoint = .zero; c.addChild(b)
+            if let f = level.fill, let t = Atlas.tiled(f, size: r.size, tileW: 64) {
+                let n = SKSpriteNode(texture: t, size: r.size); n.anchorPoint = .zero; n.zPosition = 1; c.addChild(n)
+            }
+            let g = SKSpriteNode(color: level.topColor, size: CGSize(width: r.width, height: 6))
+            g.anchorPoint = CGPoint(x: 0, y: 1); g.position = CGPoint(x: 0, y: r.height); g.zPosition = 2; c.addChild(g)
+        }
+        world.addChild(c)
+        oneWay.append(r)
+        for k in 0..<3 { addLum(CGPoint(x: cx - 40 + CGFloat(k) * 40, y: top + 30)) }
     }
 
     private func addLum(_ p: CGPoint) {
@@ -155,38 +208,53 @@ final class GameScene: SKScene {
     }
 
     private func buildLevel() {
-        let dirt = SKColor(red: 0.45, green: 0.30, blue: 0.16, alpha: 1)
-        let grass = SKColor(red: 0.30, green: 0.68, blue: 0.22, alpha: 1)
-        let stone = SKColor(red: 0.50, green: 0.50, blue: 0.52, alpha: 1)
-        let stoneTop = SKColor(red: 0.42, green: 0.62, blue: 0.36, alpha: 1)
-
         for r in groundSegs {
-            addBlock(CGRect(x: r.lowerBound, y: -300, width: r.upperBound - r.lowerBound, height: gTop + 300), dirt: dirt, top: grass)
+            addBlock(CGRect(x: r.lowerBound, y: -300, width: r.upperBound - r.lowerBound, height: gTop + 300))
         }
-        for (cx, top) in [(400, 200), (650, 290), (1200, 220), (1450, 320), (1900, 270), (2125, 300), (2400, 210), (2700, 300), (3100, 250)] as [(CGFloat, CGFloat)] {
-            let r = CGRect(x: cx - 70, y: top - 16, width: 140, height: 16)
-            addBlock(r, dirt: dirt, top: grass, solid: false)
-            oneWay.append(r)
-            for k in 0..<3 { addLum(CGPoint(x: cx - 40 + CGFloat(k) * 40, y: top + 30)) }
+        for (cx, top) in level.platforms { addPlatform(cx, top) }
+        for wl in level.walls {
+            addBlock(CGRect(x: wl.minX, y: gTop, width: wl.width, height: wl.height))
+            for k in 0..<3 { addLum(CGPoint(x: wl.minX + CGFloat(k) * 20, y: gTop + wl.height + 40)) }
         }
-        // Wall-run wall
-        addBlock(CGRect(x: 1700, y: gTop, width: 44, height: 316), dirt: stone, top: stoneTop)
-        for k in 0..<3 { addLum(CGPoint(x: 1700 + CGFloat(k) * 20, y: 440)) }
-        // Wall-jump shaft
-        addBlock(CGRect(x: 3500, y: gTop, width: 40, height: 520), dirt: stone, top: stoneTop)
-        addBlock(CGRect(x: 3660, y: gTop, width: 40, height: 520), dirt: stone, top: stoneTop)
-        for k in 0..<5 { addLum(CGPoint(x: 3600, y: 150 + CGFloat(k) * 90)) }
-        for k in 0..<3 { addLum(CGPoint(x: 3560 + CGFloat(k) * 40, y: 660)) }
-
-        lumArc(950, 1090, base: gTop + 40, height: 90, count: 5)
-        lumArc(2050, 2200, base: gTop + 40, height: 90, count: 5)
-        lumArc(3050, 3150, base: gTop + 40, height: 90, count: 5)
+        for (cx, h) in level.shafts {
+            addBlock(CGRect(x: cx - 100, y: gTop, width: 40, height: h))
+            addBlock(CGRect(x: cx + 60, y: gTop, width: 40, height: h))
+            var y: CGFloat = 150
+            while y < h { addLum(CGPoint(x: cx, y: y)); y += 90 }
+            for k in 0..<3 { addLum(CGPoint(x: cx - 40 + CGFloat(k) * 40, y: gTop + h + 60)) }
+        }
+        for i in 0..<(groundSegs.count - 1) {
+            lumArc(groundSegs[i].upperBound, groundSegs[i + 1].lowerBound, base: gTop + 40, height: 90, count: 5)
+        }
         for k in 0..<6 { addLum(CGPoint(x: 200 + CGFloat(k) * 40, y: gTop + 30)) }
 
-        addEnemy(x: 700, minX: 520, maxX: 900)
-        addEnemy(x: 1300, minX: 1150, maxX: 1650)
-        addEnemy(x: 2450, minX: 2250, maxX: 2950)
-        addEnemy(x: 3300, minX: 3200, maxX: 3460)
+        if level.decoMode == .grass, let name = level.deco, let t = Atlas.whole(name) {
+            let gw: CGFloat = 56, gh = gw * t.size().height / max(1, t.size().width)
+            for r in groundSegs {
+                var x = max(r.lowerBound, 0) + 20
+                var i = 0
+                while x < r.upperBound - 20 && x < levelW {
+                    let n = SKSpriteNode(texture: t, size: CGSize(width: gw, height: gh))
+                    n.anchorPoint = CGPoint(x: 0.5, y: 0); n.position = CGPoint(x: x, y: gTop - 4)
+                    n.zPosition = 3; n.xScale = (i % 2 == 0) ? 1 : -1
+                    world.addChild(n); x += 80 + CGFloat((i * 37) % 60); i += 1
+                }
+            }
+        }
+
+        for (x, a, b) in level.enemies { addEnemy(x: x, minX: a, maxX: b) }
+
+        // Goal
+        let pole = SKSpriteNode(color: SKColor(red: 0.45, green: 0.3, blue: 0.15, alpha: 1), size: CGSize(width: 6, height: 130))
+        pole.anchorPoint = CGPoint(x: 0.5, y: 0); pole.position = CGPoint(x: level.goalX, y: gTop); pole.zPosition = 2
+        let flagPath = CGMutablePath()
+        flagPath.move(to: .zero); flagPath.addLine(to: CGPoint(x: 52, y: -16)); flagPath.addLine(to: CGPoint(x: 0, y: -34)); flagPath.closeSubpath()
+        let flag = SKShapeNode(path: flagPath)
+        flag.fillColor = SKColor(red: 0.9, green: 0.2, blue: 0.2, alpha: 1); flag.strokeColor = .white
+        flag.position = CGPoint(x: 3, y: 128)
+        flag.run(.repeatForever(.sequence([.scaleX(to: 0.85, duration: 0.4), .scaleX(to: 1, duration: 0.4)])))
+        pole.addChild(flag)
+        world.addChild(pole)
     }
 
     // MARK: Helpers
@@ -243,7 +311,7 @@ final class GameScene: SKScene {
 
     func resetGame() {
         lastSafe = CGPoint(x: 120, y: gTop + 36)
-        score = 0; collected = 0; kills = 0; glideTotal = 0
+        score = 0; collected = 0; kills = 0; glideTotal = 0; finished = false
         for l in lums where l.parent == nil { world.addChild(l) }
         for e in enemies {
             e.alive = true; e.node.removeAllActions()
@@ -307,8 +375,8 @@ final class GameScene: SKScene {
             chargeTime += dt
         } else if !input.attackHeld {
             if chargeTime > 0.55 && onGround && attack == nil {
-                attack = .charged; attackTimer = 0.42; forceRestart = true
-                unlock(.chargedPunch); rig.swoosh(at: CGPoint(x: 40, y: 2), rot: 0, scale: 1.6); onHaptic?()
+                attack = .charged; attackTimer = 0.5; forceRestart = true
+                unlock(.chargedPunch); onHaptic?()
             }
             chargeTime = 0
         }
@@ -422,9 +490,17 @@ final class GameScene: SKScene {
             }
         }
 
+        if !finished && pos.x > level.goalX - 10 {
+            finished = true
+            victoryTimer = 3
+            unlock(.levelDone)
+            onComplete?(collected, lums.count, score)
+        }
+
         // Rig
         rig.position = pos
         rig.xScale = facing
+        rig.tick(dt, vx: vel.dx, vy: vel.dy, facing: facing)
         let act = pickAction(crouching: crouching, wallRunning: wallRunning, gliding: gliding)
         rig.play(act, force: forceRestart)
         forceRestart = false
@@ -437,7 +513,7 @@ final class GameScene: SKScene {
             switch a {
             case .punch: return .punch
             case .kick: return .kick
-            case .charged: return .chargePunch
+            case .charged: return .superPunch
             case .uppercut: return .uppercut
             }
         }
@@ -496,14 +572,14 @@ final class GameScene: SKScene {
         if !onGround {
             if input.down { diving = true; vel.dx = 0; return }
             attack = .kick; attackTimer = 0.32
-            unlock(.airKick); rig.swoosh(at: CGPoint(x: 30, y: -14), rot: -0.6)
+            unlock(.airKick); rig.swoosh(.kick)
         } else if input.up {
             attack = .uppercut; attackTimer = 0.38
             vel.dy = 340; onGround = false
-            unlock(.uppercut); rig.swoosh(at: CGPoint(x: 14, y: 30), rot: 1.4)
+            unlock(.uppercut); rig.swoosh(.uppercut)
         } else {
             attack = .punch; attackTimer = 0.28
-            unlock(.firstPunch); rig.swoosh(at: CGPoint(x: 30, y: 2), rot: 0)
+            unlock(.firstPunch); rig.swoosh(.punch)
         }
         onHaptic?()
     }
@@ -517,7 +593,7 @@ final class GameScene: SKScene {
         switch a {
         case .punch: return r(8, 62, -18, 24)
         case .kick: return r(8, 66, -34, 6)
-        case .charged: return r(8, 100, -28, 34)
+        case .charged: return r(-100, 100, -34, 44)
         case .uppercut: return r(-10, 40, -10, 70)
         }
     }

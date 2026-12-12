@@ -2,14 +2,14 @@ import UIKit
 
 enum Trophy: String, CaseIterable {
     case firstSteps, firstPunch, airKick, chargedPunch, uppercut, groundPound
-    case helicopter, wallJump, wallRun, slide, stomp, hunter, lums25, allLums, bubble
+    case helicopter, wallJump, wallRun, slide, stomp, hunter, lums25, allLums, bubble, levelDone, allLevels
 
     var title: String {
         switch self {
         case .firstSteps: return "First Steps"
         case .firstPunch: return "Knuckle Sandwich"
         case .airKick: return "Flying Kick"
-        case .chargedPunch: return "Power Fist"
+        case .chargedPunch: return "Super Punch"
         case .uppercut: return "Sky Fist"
         case .groundPound: return "Ground Pound"
         case .helicopter: return "Hair Copter"
@@ -21,6 +21,8 @@ enum Trophy: String, CaseIterable {
         case .lums25: return "Lum Collector"
         case .allLums: return "Lum Master"
         case .bubble: return "Pop!"
+        case .levelDone: return "Adventurer"
+        case .allLevels: return "Legend"
         }
     }
 
@@ -29,7 +31,7 @@ enum Trophy: String, CaseIterable {
         case .firstSteps: return "Run through the first meadow."
         case .firstPunch: return "Land your first punch."
         case .airKick: return "Kick while airborne."
-        case .chargedPunch: return "Release a charged punch."
+        case .chargedPunch: return "Hold attack, then release to spin your fist."
         case .uppercut: return "Hold up and attack on the ground."
         case .groundPound: return "Hold down and attack in the air."
         case .helicopter: return "Glide for 3 seconds in total."
@@ -41,6 +43,8 @@ enum Trophy: String, CaseIterable {
         case .lums25: return "Collect 25 Lums."
         case .allLums: return "Collect every Lum in the level."
         case .bubble: return "Turn into a bubble."
+        case .levelDone: return "Reach the flag in any level."
+        case .allLevels: return "Complete all 5 levels."
         }
     }
 }
@@ -68,6 +72,7 @@ final class Trophies {
     }
 
     func reset() {
+        UserDefaults.standard.removeObject(forKey: "s.levels")
         unlocked.removeAll()
         UserDefaults.standard.removeObject(forKey: key)
     }
@@ -87,6 +92,14 @@ enum Settings {
     static var controlOpacity: CGFloat {
         get { CGFloat(d.object(forKey: "s.opacity") as? Double ?? 0.9) }
         set { d.set(Double(newValue), forKey: "s.opacity") }
+    }
+    static var unlockedLevels: Int {
+        get { max(1, d.integer(forKey: "s.levels")) }
+        set { d.set(newValue, forKey: "s.levels") }
+    }
+    static var lastLevel: Int {
+        get { d.integer(forKey: "s.lastLevel") }
+        set { d.set(newValue, forKey: "s.lastLevel") }
     }
     static var bestLums: Int {
         get { d.integer(forKey: "s.bestLums") }

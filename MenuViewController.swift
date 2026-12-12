@@ -6,6 +6,9 @@ final class MenuViewController: UIViewController {
     private let panel = CAGradientLayer()
     private let titleLabel = UILabel(), subLabel = UILabel()
     private let playBtn = MenuButton(title: "Play", gold: true)
+    private let prevBtn = MenuButton(title: "◀", gold: true)
+    private let nextBtn = MenuButton(title: "▶", gold: true)
+    private var levelIndex = min(Settings.lastLevel, Levels.all.count - 1)
     private let trophyBtn = MenuButton(title: "Trophies")
     private let optionsBtn = MenuButton(title: "Options")
     private let resetBtn = MenuButton(title: "Reset data")
@@ -43,7 +46,10 @@ final class MenuViewController: UIViewController {
         ])
         view.addSubview(titleLabel); view.addSubview(subLabel)
 
-        for b in [playBtn, trophyBtn, optionsBtn, resetBtn] { view.addSubview(b) }
+        for b in [playBtn, prevBtn, nextBtn, trophyBtn, optionsBtn, resetBtn] { view.addSubview(b) }
+        prevBtn.addTarget(self, action: #selector(prevLevel), for: .touchUpInside)
+        nextBtn.addTarget(self, action: #selector(nextLevel), for: .touchUpInside)
+        updatePlayTitle()
         playBtn.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
         trophyBtn.addTarget(self, action: #selector(trophiesTapped), for: .touchUpInside)
         optionsBtn.addTarget(self, action: #selector(optionsTapped), for: .touchUpInside)
@@ -69,9 +75,7 @@ final class MenuViewController: UIViewController {
         refreshStatus()
     }
 
-    private func refreshStatus() {
-        statusLabel.text = "✓ Game ready\nTrophies \(Trophies.shared.count)/\(Trophy.allCases.count) • Best Lums \(Settings.bestLums)"
-    }
+    private func refreshStatus() { updatePlayTitle() }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -88,7 +92,12 @@ final class MenuViewController: UIViewController {
 
         let bh: CGFloat = min(44, h * 0.11), gap: CGFloat = 12
         var y = max(subLabel.frame.maxY + 14, h * 0.36)
-        for b in [playBtn, trophyBtn, optionsBtn, resetBtn] {
+        let ab: CGFloat = 36
+        prevBtn.frame = CGRect(x: left, y: y, width: ab, height: bh)
+        nextBtn.frame = CGRect(x: left + bw - ab, y: y, width: ab, height: bh)
+        playBtn.frame = CGRect(x: left + ab + 6, y: y, width: bw - 2 * ab - 12, height: bh)
+        y += bh + gap
+        for b in [trophyBtn, optionsBtn, resetBtn] {
             b.frame = CGRect(x: left, y: y, width: bw, height: bh)
             y += bh + gap
         }
@@ -139,8 +148,21 @@ final class MenuViewController: UIViewController {
         hill(h * 0.90, 8, 50, UIColor(red: 0.18, green: 0.46, blue: 0.18, alpha: 1))
     }
 
+    private func updatePlayTitle() {
+        let locked = levelIndex >= Settings.unlockedLevels
+        playBtn.setTitle(locked ? "🔒 Level \(levelIndex + 1)" : "Play \(levelIndex + 1)", for: .normal)
+        playBtn.alpha = locked ? 0.55 : 1
+        playBtn.titleLabel?.font = UIFont(name: "AvenirNext-Heavy", size: 17) ?? .boldSystemFont(ofSize: 17)
+        statusLabel.text = "✓ \(Levels.all[levelIndex].name)\nTrophies \(Trophies.shared.count)/\(Trophy.allCases.count) • Best Lums \(Settings.bestLums)"
+    }
+
+    @objc private func prevLevel() { levelIndex = (levelIndex + Levels.all.count - 1) % Levels.all.count; updatePlayTitle() }
+    @objc private func nextLevel() { levelIndex = (levelIndex + 1) % Levels.all.count; updatePlayTitle() }
+
     @objc private func playTapped() {
-        let vc = GameViewController()
+        guard levelIndex < Settings.unlockedLevels else { return }
+        Settings.lastLevel = levelIndex
+        let vc = GameViewController(levelIndex: levelIndex)
         vc.modalPresentationStyle = .fullScreen
         present(vc, animated: true)
     }
@@ -161,7 +183,7 @@ final class MenuViewController: UIViewController {
         let a = UIAlertController(title: "Reset data?", message: "Trophies and best score will be erased.", preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         a.addAction(UIAlertAction(title: "Reset", style: .destructive) { [weak self] _ in
-            Trophies.shared.reset(); Settings.bestLums = 0; self?.refreshStatus()
+            Trophies.shared.reset(); Settings.bestLums = 0; Settings.lastLevel = 0; self?.levelIndex = 0; self?.refreshStatus()
         })
         present(a, animated: true)
     }

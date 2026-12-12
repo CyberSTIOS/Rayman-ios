@@ -3,7 +3,9 @@ import SpriteKit
 
 final class GameViewController: UIViewController {
     private let skView = SKView()
-    private let scene = GameScene(size: CGSize(width: 844, height: 390))
+    private let levelIndex: Int
+    private let scene: GameScene
+    private let headIcon = UIImageView()
     private var scenePresented = false
     private var userPaused = false
 
@@ -19,6 +21,13 @@ final class GameViewController: UIViewController {
     private let lumLabel = UILabel(), scoreLabel = UILabel()
     private let toast = UILabel(), pausedLabel = UILabel()
     private let impact = UIImpactFeedbackGenerator(style: .light)
+
+    init(levelIndex: Int) {
+        self.levelIndex = levelIndex
+        self.scene = GameScene(level: Levels.all[levelIndex])
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -58,7 +67,11 @@ final class GameViewController: UIViewController {
         pausedLabel.isHidden = true
         view.addSubview(pausedLabel)
 
+        headIcon.image = Atlas.uiImage("ui_bar_rayman_a1")
+        headIcon.contentMode = .scaleAspectFit
+        view.addSubview(headIcon)
         bindControls()
+        scene.onComplete = { [weak self] l, t, sc in self?.levelComplete(l, t, sc) }
 
         scene.onHUD = { [weak self] l, t, s in
             self?.lumLabel.text = "🟡 \(l)/\(t)"
@@ -137,10 +150,35 @@ final class GameViewController: UIViewController {
         place(logBtn, w * 0.54 - td - 12, ty, td)
         place(gearBtn, right - td / 2 - 10, ty, td)
 
-        lumLabel.frame = CGRect(x: s.left + 16, y: max(s.top, 0) + 8, width: 160, height: 22)
-        scoreLabel.frame = CGRect(x: s.left + 16, y: max(s.top, 0) + 30, width: 200, height: 22)
+        let hs = max(40, h * 0.12)
+        headIcon.frame = CGRect(x: s.left + 10, y: max(s.top, 0) + 6, width: hs, height: hs)
+        lumLabel.frame = CGRect(x: headIcon.frame.maxX + 6, y: max(s.top, 0) + 8, width: 160, height: 22)
+        scoreLabel.frame = CGRect(x: headIcon.frame.maxX + 6, y: max(s.top, 0) + 30, width: 200, height: 22)
         toast.frame = CGRect(x: (w - 340) / 2, y: h * 0.2, width: 340, height: 40)
         pausedLabel.frame = CGRect(x: 0, y: h * 0.4, width: w, height: 60)
+    }
+
+    private func levelComplete(_ l: Int, _ t: Int, _ sc: Int) {
+        Settings.unlockedLevels = max(Settings.unlockedLevels, levelIndex + 2)
+        if Settings.unlockedLevels > Levels.all.count || levelIndex + 1 == Levels.all.count { Trophies.shared.unlock(.allLevels) }
+        skView.isPaused = true
+        let a = UIAlertController(title: "Level complete!", message: "Lums \(l)/\(t)   Score \(sc)", preferredStyle: .alert)
+        if levelIndex + 1 < Levels.all.count {
+            a.addAction(UIAlertAction(title: "Next level", style: .default) { [weak self] _ in
+                guard let self = self else { return }
+                Settings.lastLevel = self.levelIndex + 1
+                let vc = GameViewController(levelIndex: self.levelIndex + 1)
+                vc.modalPresentationStyle = .fullScreen
+                let presenter = self.presentingViewController
+                self.dismiss(animated: false) { presenter?.present(vc, animated: false) }
+            })
+        }
+        a.addAction(UIAlertAction(title: "Replay", style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            self.scene.resetGame(); self.skView.isPaused = self.userPaused
+        })
+        a.addAction(UIAlertAction(title: "Menu", style: .cancel) { [weak self] _ in self?.dismiss(animated: true) })
+        present(a, animated: true)
     }
 
     private func togglePause() {
