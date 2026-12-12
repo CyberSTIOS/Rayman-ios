@@ -14,6 +14,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Prepare Assets automatically
+        run: |
+          mkdir -p TempAssets.xcassets/rayman_a1.imageset TempAssets.xcassets/rayman_g1.imageset
+          echo '{"info":{"author":"xcode","version":1}}' > TempAssets.xcassets/Contents.json
+          echo '{"images":[{"filename":"rayman_a1.png","idiom":"universal"}],"info":{"author":"xcode","version":1}}' > TempAssets.xcassets/rayman_a1.imageset/Contents.json
+          echo '{"images":[{"filename":"rayman_g1.png","idiom":"universal"}],"info":{"author":"xcode","version":1}}' > TempAssets.xcassets/rayman_g1.imageset/Contents.json
+          find . -name "rayman_a1.png" -exec cp {} TempAssets.xcassets/rayman_a1.imageset/ \;
+          find . -name "rayman_g1.png" -exec cp {} TempAssets.xcassets/rayman_g1.imageset/ \;
+          rm -rf Assets.xcassets
+          mv TempAssets.xcassets Assets.xcassets
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
