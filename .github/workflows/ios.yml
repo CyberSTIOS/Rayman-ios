@@ -2,55 +2,64 @@ name: Swift iOS Build
 
 on:
   push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+    branches: [main]
   workflow_dispatch:
+
+env:
+  PROJECT_NAME: Rayman-ios
+  SCHEME_NAME: Rayman-ios
 
 jobs:
   build:
-    runs-on: macos-latest
-
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
-      - name: Prepare Assets automatically
-        run: |
-          mkdir -p TempAssets.xcassets/rayman_a1.imageset TempAssets.xcassets/rayman_g1.imageset
-          echo '{"info":{"author":"xcode","version":1}}' > TempAssets.xcassets/Contents.json
-          echo '{"images":[{"filename":"rayman_a1.png","idiom":"universal"}],"info":{"author":"xcode","version":1}}' > TempAssets.xcassets/rayman_a1.imageset/Contents.json
-          echo '{"images":[{"filename":"rayman_g1.png","idiom":"universal"}],"info":{"author":"xcode","version":1}}' > TempAssets.xcassets/rayman_g1.imageset/Contents.json
-          find . -name "rayman_a1.png" -exec cp {} TempAssets.xcassets/rayman_a1.imageset/ \;
-          find . -name "rayman_g1.png" -exec cp {} TempAssets.xcassets/rayman_g1.imageset/ \;
-          rm -rf Assets.xcassets
-          mv TempAssets.xcassets Assets.xcassets
+      - name: List Xcode versions
+        run: ls /Applications | grep -i xcode || true
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '16.4'
 
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Generate Xcode Project
+      - name: Generate project
         run: xcodegen generate
 
-      - name: Build iOS App
+      - name: Build (retry once if Xcode crashes)
         run: |
-          xcodebuild clean build \
-            -project Rayman-ios.xcodeproj \
-            -scheme Rayman-ios \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGN_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO
+          set -o pipefail
+          build() {
+            xcodebuild \
+              -project "$PROJECT_NAME.xcodeproj" \
+              -scheme "$SCHEME_NAME" \
+              -configuration Release \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              ENABLE_ON_DEMAND_RESOURCES=NO \
+              COMPILER_INDEX_STORE_ENABLE=NO \
+              build 2>&1 | tee build.log
+          }
+          build || { echo "Build failed, retrying once"; sleep 5; build; }
 
-      - name: Package IPA
+      - name: Show errors
+        if: failure()
+        run: grep -E "error:|warning: " build.log | head -50 || true
+
+      - name: Package ipa
         run: |
+          APP=$(find build/Build/Products/Release-iphoneos -name "*.app" -maxdepth 1 | head -1)
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/Rayman-ios.app Payload/
-          zip -r Rayman-ios.ipa Payload
+          cp -R "$APP" Payload/
+          zip -qr Rayman-ios.ipa Payload
 
-      - name: Upload IPA
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: Rayman-ios-ipa
           path: Rayman-ios.ipa
