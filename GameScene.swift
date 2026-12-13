@@ -423,10 +423,13 @@ final class GameScene: SKScene {
         }
         if !input.jumpHeld && vel.dy > 300 && lockTimer <= 0 { vel.dy = 300 }
 
-        let wallRunning = input.runHeld && input.jumpHeld && pushing != 0 && wallRunTime > 0
-            && vel.dy > -80 && attack == nil && lockTimer <= 0 && !diving
-        let gliding = input.jumpHeld && !onGround && vel.dy < 0 && wallSide == 0
-            && !wallRunning && !diving && attack == nil
+        var wallRunning = input.runHeld && input.jumpHeld
+        wallRunning = wallRunning && pushing != 0 && wallRunTime > 0
+        wallRunning = wallRunning && vel.dy > -80 && lockTimer <= 0
+        wallRunning = wallRunning && attack == nil && !diving
+        var gliding = input.jumpHeld && !onGround && vel.dy < 0
+        gliding = gliding && wallSide == 0 && !wallRunning
+        gliding = gliding && !diving && attack == nil
 
         if wallRunning {
             vel.dy = 260; vel.dx = pushing * 60; wallRunTime -= dt
