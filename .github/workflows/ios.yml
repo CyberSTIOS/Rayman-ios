@@ -50,7 +50,8 @@ jobs:
 
       - name: Show errors
         if: failure()
-        run: grep -E "error:|warning: " build.log | head -50 || true
+        run: |
+          grep -E "error:|warning: " build.log | head -50 || true
 
       - name: Package ipa
         run: |
